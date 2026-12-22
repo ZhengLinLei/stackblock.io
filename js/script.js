@@ -261,10 +261,17 @@ window.addEventListener('load', ()=>{
     let eventLayer = document.querySelector('#click-event');
     // RECORD SHARE
     let recordShare = document.querySelector('#record-share');
-
     /* ==========================================
     =   FUNCTIONS
     ============================================*/
+    
+    // Shake animation, the duration is in milliseconds, the default is 1000 (1s)
+    function AnimationShakeCamera(duration){
+        // Shake Camera
+        document.body.classList.add('camera-shake');
+        setTimeout(() => document.body.classList.remove('camera-shake'), duration ? duration : 1000);
+    }
+
     function changeBackground(hslDark = false){
         let hex = hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + 120 + (GAME_.stackBoxArr.length), GAME_.colorDesign[GAME_.designPalette][1], GAME_.colorDesign[GAME_.designPalette][2]);
         GAME_.scene.background = new THREE.Color(hex);
@@ -452,7 +459,6 @@ window.addEventListener('load', ()=>{
     // RESET COLISION WORLD AND SCENE AND OTHER STUFFS (LIKE MY MADNESS BECAUSE THERE ARE MANY BUGS)
     function reset(){
         GAME_.designPalette = Math.floor(Math.random() * GAME_.colorDesign.length);
-
         // CAMERA
         GAME_.cameraPos.size = (window.innerWidth > 700)? 1 : 2;
         refreshCameraView();
@@ -576,7 +582,6 @@ window.addEventListener('load', ()=>{
 
         // ACTIVE GAME STATUS
         if(!GAME_.status){
-
             // FIRST TIME PLAYING THE GAME?
             if(!GAME_.active){
                 // ANIMATION FRAME 60fps
