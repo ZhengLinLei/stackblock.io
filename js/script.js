@@ -1047,9 +1047,9 @@ window.addEventListener('load', ()=>{
         resizeCanvas();
     });
 
-    // Unlock achie section
-    document.querySelector('#unlock-achie').addEventListener('click', () => document.body.classList.add('lobby'));
-    document.querySelector('#lock-achie').addEventListener('click', () => document.body.classList.remove('lobby'));
+    // Unlock achie section (Optional: the section may be disabled in index.html)
+    document.querySelector('#unlock-achie')?.addEventListener('click', () => document.body.classList.add('lobby'));
+    document.querySelector('#lock-achie')?.addEventListener('click', () => document.body.classList.remove('lobby'));
 
     // SHARE RECORD
     recordShare.addEventListener(eventType, async () => {
