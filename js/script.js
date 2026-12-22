@@ -132,7 +132,7 @@ let GAME_ = {
             list: [
                 ['Start_Game_effect.mp3', 'start'],
                 ['End_Game_effect.mp3', 'end'],
-                ['New_Record_effect.mp3', 'newRecord'],
+                ['New_Record_fanfare.m4a', 'newRecord'],
             ],
         },
         load: null,
@@ -198,8 +198,8 @@ GAME_.soundTrack.load = (type, list) => {
             a[i].currentTime = 0;
             //
             a[i].addEventListener('ended', () => {
-                this.currentTime = 0;
-                this.play();
+                a[i].currentTime = 0;
+                a[i].play();
             }, false);
         }
     } else {
@@ -210,8 +210,8 @@ GAME_.soundTrack.load = (type, list) => {
             a.loop = true;
             // And force it in case that browser doesn't support it
             a.addEventListener('ended', () => {
-                this.currentTime = 0;
-                this.play();
+                a.currentTime = 0;
+                a.play();
             }, false);
         }        
     }
@@ -226,6 +226,27 @@ GAME_.soundTrack.next = (obj) => {
     obj.next = GAME_.soundTrack.load(obj.name, obj.list);
 }
 
+// PLAY THE MUSIC OF THE CURRENT SCREEN (MENU OR GAME) AND STOP THE OTHER ONE
+GAME_.soundTrack.unlocked = false; // Browsers block the audio until the first user gesture
+GAME_.soundTrack.playMusic = () => {
+    const menu = GAME_.soundTrack.menu.current, game = GAME_.soundTrack.game.current[0];
+    const [track, other] = GAME_.status ? [game, menu] : [menu, game];
+
+    other.pause();
+    if (!document.hidden && track.paused) {
+        track.play()
+            ?.then(() => GAME_.soundTrack.unlocked = true)
+            .catch(() => {}); // Blocked by the browser, the next gesture will try again
+    }
+}
+
+// PLAY A SOUND EFFECT FROM THE BEGINNING
+GAME_.soundTrack.playEffect = (name) => {
+    const effect = GAME_.soundTrack.other[name];
+    effect.currentTime = 0;
+    effect.play()?.catch(() => {});
+}
+
 
 // PRELOAD MENU MUSIC AND BG MUSIC
 GAME_.soundTrack.menu.current = GAME_.soundTrack.load('menu', GAME_.soundTrack.menu.list);
@@ -238,9 +259,12 @@ GAME_.soundTrack.other.list.forEach(el => {
 });
 
 window.addEventListener('load', ()=>{
-    // PLAY MENU BG (NOT WORKING DUE PRIVILEGIES) 
-    //!TODO CHANGE IT
-    GAME_.soundTrack.menu.current.play();
+    // PLAY MENU BG. If the browser blocks it, try again with the user gestures.
+    // touchstart is not a valid gesture to unlock the audio, so use the release events
+    GAME_.soundTrack.playMusic();
+    ['pointerup', 'touchend', 'keyup'].forEach(type => window.addEventListener(type, () => {
+        if (!GAME_.soundTrack.unlocked) GAME_.soundTrack.playMusic();
+    }));
     // CHECK USER BROSWER AND OS
     // IF OS == ios AND BROWSER == safari
     if(GAME_.platform === 'ios' && navigator.userAgent.match(/(Safari)/g)){
@@ -604,16 +628,7 @@ window.addEventListener('load', ()=>{
             }
 
             // PLAY TRANSITION START
-            GAME_.soundTrack.other.start.currentTime = 0;  // Move audio start to beginning
-            GAME_.soundTrack.other.start.play();
-
-
-            // STOP MENU BG MUSIC
-            GAME_.soundTrack.menu.current.currentTime = 0;  // Move audio start to beginning
-            GAME_.soundTrack.menu.current.pause();
-
-            // START GAME MUSIC
-            GAME_.soundTrack.game.current[0].play();
+            GAME_.soundTrack.playEffect('start');
 
             printPoints(GAME_.score); // = 0
 
@@ -636,6 +651,10 @@ window.addEventListener('load', ()=>{
             // ACTIVE GAME
             GAME_.status = true;
             GAME_.end = false;
+
+            // STOP MENU BG MUSIC AND START GAME MUSIC
+            GAME_.soundTrack.menu.current.currentTime = 0;  // Move audio start to beginning
+            GAME_.soundTrack.playMusic();
         }else{
             // INIT
             let newWidth, newDepth;
@@ -784,9 +803,7 @@ window.addEventListener('load', ()=>{
                 // CHECK BEST SCORE
                 if(GAME_.score > GAME_.bestResult){
                     // START NEW RECORD SOUND EFFECT
-                    //!TODO This is a rick roll music, don't enable it
-                    // GAME_.soundTrack.other.newRecord.currentTime = 0;
-                    // GAME_.soundTrack.other.newRecord.play();
+                    GAME_.soundTrack.playEffect('newRecord');
 
                     playConfetti(GAME_.confetti.range[0], GAME_.confetti.range[1]); // PARTY YEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH!!!!!!!!!!!!
 
@@ -811,16 +828,13 @@ window.addEventListener('load', ()=>{
                         }
                         GAME_.screenshot.enable = true;
                     }
-                } 
-                //!TODO ADD TWO TYPES OF BG AFTER END
-                // else {
+                } else {
                     // START END SOUND EFFECT
-                    GAME_.soundTrack.other.end.currentTime = 0;
-                    GAME_.soundTrack.other.end.play();
-                // }
+                    GAME_.soundTrack.playEffect('end');
+                }
 
                 // START MENU BG
-                GAME_.soundTrack.menu.current.play();
+                GAME_.soundTrack.playMusic();
                 
                 // ACTIVE ZOOMOUT
                 if (GAME_.zoomOut.service)
@@ -1062,12 +1076,11 @@ window.addEventListener('load', ()=>{
 
     // USER LEAVE
     document.addEventListener("visibilitychange", e => {
-        if (GAME_.end) {
-            if (document.hidden) {
-                GAME_.soundTrack.menu.current.pause();
-            } else {
-                GAME_.soundTrack.menu.current.play();
-            }
+        if (document.hidden) {
+            GAME_.soundTrack.menu.current.pause();
+            GAME_.soundTrack.game.current[0].pause();
+        } else {
+            GAME_.soundTrack.playMusic();
         }
     }, false);
 
