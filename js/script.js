@@ -34,6 +34,18 @@ let GAME_ = {
     active: false, // ACTIVE THE GAME IN THE FIRST TIME
     score: 0,
     combo: 0,
+    speed: 0.15, // LAYER MOVEMENT PER FRAME
+    // DEADLOCK MODE: Starts when the combo reaches comboStart and ends when the combo is lost
+    deadlock: {
+        active: false,
+        comboWarning: 15, // Red warning before the mode starts
+        comboStart: 20,
+        speed: 1.35, // Speed multiplier
+        points: 2, // Points per layer
+        shake: 300, // Camera shake after every layer (ms)
+        background: [350, 70, 12], // HSL
+        layers: [345, 85, 50], // HSL
+    },
     gamesPlayed: 0,
     bestResult: window.localStorage.getItem(MEMORY_.localStorage.bestResult) ?? 0,
     newRecord: false, // TO RESET SCREEN
@@ -124,7 +136,13 @@ let GAME_ = {
             next: [null, null, null],
             list: [
                 ['Begin_Your_Journey_', '_Pix_64kbps.mp3'],
-                ['Dark_Sanctum_', '_Uname_World_00kps.mp3'],
+            ],
+        },
+        deadlock: {
+            name: "deadlock",
+            current: null,
+            list: [
+                'Dark_Sanctum_01_Uname_World_00kps.mp3',
             ],
         },
         other: {
@@ -189,7 +207,7 @@ GAME_.soundTrack.load = (type, list) => {
     let a;
     // Random list or set string
     let target = (list.constructor === Array) ? list[Math.floor(Math.random() * list.length)] : list
-    // Two types: [menu, game, other]
+    // Types: [menu, game, deadlock, other]
     if (type == 'game') {
         a = [null, null, null];
         for(let i = 0; i < 3; i++) {
@@ -226,13 +244,20 @@ GAME_.soundTrack.next = (obj) => {
     obj.next = GAME_.soundTrack.load(obj.name, obj.list);
 }
 
-// PLAY THE MUSIC OF THE CURRENT SCREEN (MENU OR GAME) AND STOP THE OTHER ONE
+// PAUSE ALL THE MUSIC, EXCEPT THE GIVEN TRACK
+GAME_.soundTrack.pauseMusic = (except = null) => {
+    [GAME_.soundTrack.menu.current, GAME_.soundTrack.game.current[0], GAME_.soundTrack.deadlock.current]
+        .forEach(track => track !== except && track.pause());
+}
+
+// PLAY THE MUSIC OF THE CURRENT SCREEN (MENU, GAME OR DEADLOCK) AND STOP THE OTHERS
 GAME_.soundTrack.unlocked = false; // Browsers block the audio until the first user gesture
 GAME_.soundTrack.playMusic = () => {
-    const menu = GAME_.soundTrack.menu.current, game = GAME_.soundTrack.game.current[0];
-    const [track, other] = GAME_.status ? [game, menu] : [menu, game];
+    const track = !GAME_.status ? GAME_.soundTrack.menu.current
+        : GAME_.deadlock.active ? GAME_.soundTrack.deadlock.current
+        : GAME_.soundTrack.game.current[0];
 
-    other.pause();
+    GAME_.soundTrack.pauseMusic(track);
     if (!document.hidden && track.paused) {
         track.play()
             ?.then(() => GAME_.soundTrack.unlocked = true)
@@ -252,6 +277,7 @@ GAME_.soundTrack.playEffect = (name) => {
 GAME_.soundTrack.menu.current = GAME_.soundTrack.load('menu', GAME_.soundTrack.menu.list);
 GAME_.soundTrack.game.current = GAME_.soundTrack.load('game', GAME_.soundTrack.game.list);
 GAME_.soundTrack.game.next = GAME_.soundTrack.load('game', GAME_.soundTrack.game.list);
+GAME_.soundTrack.deadlock.current = GAME_.soundTrack.load('deadlock', GAME_.soundTrack.deadlock.list);
 
 // PRELOAD SOUND EFFECT
 GAME_.soundTrack.other.list.forEach(el => {
@@ -290,18 +316,43 @@ window.addEventListener('load', ()=>{
     ============================================*/
     
     // Shake animation, the duration is in milliseconds, the default is 1000 (1s)
+    let shakeTimer;
     function AnimationShakeCamera(duration){
         // Shake Camera
         document.body.classList.add('camera-shake');
-        setTimeout(() => document.body.classList.remove('camera-shake'), duration ? duration : 1000);
+        clearTimeout(shakeTimer); // Avoid that a previous shake stops this one
+        shakeTimer = setTimeout(() => document.body.classList.remove('camera-shake'), duration ? duration : 1000);
+    }
+
+    // DEADLOCK MODE
+    function startDeadlock(){
+        GAME_.deadlock.active = true;
+        document.body.classList.remove('deadlock-warning');
+        document.body.classList.add('deadlock');
+
+        GAME_.soundTrack.deadlock.current.currentTime = 0;
+        GAME_.soundTrack.playMusic();
+        AnimationShakeCamera(800);
+    }
+    // ALSO REMOVES THE WARNING. The music is updated by the caller when the game is over
+    function stopDeadlock(){
+        document.body.classList.remove('deadlock-warning', 'deadlock');
+        if (!GAME_.deadlock.active) return;
+
+        GAME_.deadlock.active = false;
+        GAME_.soundTrack.playMusic();
     }
 
     function changeBackground(hslDark = false){
-        let hex = hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + 120 + (GAME_.stackBoxArr.length), GAME_.colorDesign[GAME_.designPalette][1], GAME_.colorDesign[GAME_.designPalette][2]);
+        let [h, s, l] = GAME_.colorDesign[GAME_.designPalette];
+        h += 120 + GAME_.stackBoxArr.length;
+        if (GAME_.deadlock.active) [h, s, l] = GAME_.deadlock.background;
+
+        let hex = hslToHex(h, s, l);
         GAME_.scene.background = new THREE.Color(hex);
 
         // Add a dark layer background rgba(0, 0, 0, .8)
-        if (hslDark) hex = hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + 120 + (GAME_.stackBoxArr.length), GAME_.colorDesign[GAME_.designPalette][1], 10);
+        if (hslDark) hex = hslToHex(h, s, 10);
         // Change theme-color
         document.querySelector('meta[name="theme-color"]').setAttribute("content", hex);
         document.body.style.backgroundColor = hex;
@@ -344,9 +395,17 @@ window.addEventListener('load', ()=>{
     }
     function generateBox(x, y, z, width, depth, animation = false){
 
-        let colorPath = (animation) ? (GAME_.stackBoxArr.length-1)*4 : GAME_.stackBoxArr.length*4; // IF IT IS AN OUTBOX, GENERATE THE SAME COLOR AS THE INBOX
-
-        const color = new THREE.Color(hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + (colorPath), GAME_.colorDesign[GAME_.designPalette][1], GAME_.colorDesign[GAME_.designPalette][2]));
+        let color;
+        if (animation) {
+            // IF IT IS AN OUTBOX, USE THE SAME COLOR AS THE INBOX
+            color = GAME_.stackBoxArr[GAME_.stackBoxArr.length-1].material.color.clone();
+        } else {
+            const [h, s, l] = GAME_.deadlock.active ? GAME_.deadlock.layers : GAME_.colorDesign[GAME_.designPalette];
+            let colorPath = GAME_.stackBoxArr.length*4;
+            // IN DEADLOCK GO BACK AND FORTH IN A SHORT RANGE TO STAY ALWAYS RED
+            if (GAME_.deadlock.active) colorPath = Math.abs(colorPath % 60 - 30);
+            color = new THREE.Color(hslToHex(h + colorPath, s, l));
+        }
 
         const geometry = new THREE.BoxGeometry(width, GAME_.boxSize.y, depth);
         const material = new THREE.MeshLambertMaterial({ color });
@@ -708,6 +767,12 @@ window.addEventListener('load', ()=>{
                     comboStrike.innerHTML = `x${GAME_.combo}`;
                     comboStrike.classList.add('open'); // VISIBLE
 
+                    // DEADLOCK
+                    if (GAME_.combo === GAME_.deadlock.comboStart)
+                        startDeadlock();
+                    else if (GAME_.combo === GAME_.deadlock.comboWarning)
+                        document.body.classList.add('deadlock-warning');
+
                     setTimeout(()=>{
                         comboStrike.classList.remove('open'); // HAS GOT CSS TRANSITION DELAY
                     }, 700);
@@ -715,6 +780,7 @@ window.addEventListener('load', ()=>{
                 }else if(GAME_.combo){
                     // REMOVE THE COMBO
                     GAME_.combo = 0; // SAD :(
+                    stopDeadlock();
                 }
 
 
@@ -761,8 +827,12 @@ window.addEventListener('load', ()=>{
 
                 // ADD NEW ONE
                 addLayer(x, z, newWidth, newDepth, direction);
-                // ADD ONE POINT
-                GAME_.score++;
+                // ADD POINTS
+                GAME_.score += GAME_.deadlock.active ? GAME_.deadlock.points : 1;
+
+                // SHAKE EVERY LAYER IN DEADLOCK (The first one has its own shake)
+                if (GAME_.deadlock.active && GAME_.combo > GAME_.deadlock.comboStart)
+                    AnimationShakeCamera(GAME_.deadlock.shake);
 
                 printPoints(GAME_.score);
 
@@ -793,6 +863,7 @@ window.addEventListener('load', ()=>{
                 document.body.classList.add('game-end')
                 
                 GAME_.status = false;
+                stopDeadlock();
 
                 // STOP GAME BG
                 GAME_.soundTrack.game.current[0].pause();
@@ -860,7 +931,8 @@ window.addEventListener('load', ()=>{
         if(!GAME_.end){
             // MOVE TOP LAYER
             const layer = GAME_.stackBoxArr[GAME_.stackBoxArr.length -1];
-            const speed = (layer.positive) ? 0.15 : -0.15;
+            const velocity = GAME_.speed * (GAME_.deadlock.active ? GAME_.deadlock.speed : 1);
+            const speed = (layer.positive) ? velocity : -velocity;
 
             // CHECK LIMIT
             if(layer.threejs.position[layer.direction] >= (GAME_.boxSize.range-5)){ // LIMIT 5
@@ -1077,8 +1149,7 @@ window.addEventListener('load', ()=>{
     // USER LEAVE
     document.addEventListener("visibilitychange", e => {
         if (document.hidden) {
-            GAME_.soundTrack.menu.current.pause();
-            GAME_.soundTrack.game.current[0].pause();
+            GAME_.soundTrack.pauseMusic();
         } else {
             GAME_.soundTrack.playMusic();
         }
