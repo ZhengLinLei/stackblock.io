@@ -4,7 +4,8 @@ let MEMORY_ = {
     localStorage: {
         bestResult: 'bestResult',
         achievement: 'st-ach',
-        installNo: 'installDismissed'
+        installNo: 'installDismissed',
+        muted: 'muted'
     }
 }
 // GAME DETAILS
@@ -34,6 +35,25 @@ let GAME_ = {
     active: false, // ACTIVE THE GAME IN THE FIRST TIME
     score: 0,
     combo: 0,
+    muted: window.localStorage.getItem(MEMORY_.localStorage.muted) === 'true',
+    // LAYER MOVEMENT PER FRAME: Increases with every layer until the max
+    // Keep max * deadlock.speed under 0.4, otherwise the layer can jump over the perfect position
+    speed: {
+        base: 0.15,
+        step: 0.001,
+        max: 0.21, // Reached after 60 layers
+    },
+    // DEADLOCK MODE: Starts when the combo reaches comboStart and ends when the combo is lost
+    deadlock: {
+        active: false,
+        comboWarning: 15, // Red warning before the mode starts
+        comboStart: 20,
+        speed: 1.35, // Speed multiplier
+        points: 2, // Points per layer
+        shake: 300, // Camera shake after every layer (ms)
+        background: [350, 70, 12], // HSL
+        layers: [345, 85, 50], // HSL
+    },
     gamesPlayed: 0,
     bestResult: window.localStorage.getItem(MEMORY_.localStorage.bestResult) ?? 0,
     newRecord: false, // TO RESET SCREEN
@@ -124,7 +144,13 @@ let GAME_ = {
             next: [null, null, null],
             list: [
                 ['Begin_Your_Journey_', '_Pix_64kbps.mp3'],
-                ['Dark_Sanctum_', '_Uname_World_00kps.mp3'],
+            ],
+        },
+        deadlock: {
+            name: "deadlock",
+            current: null,
+            list: [
+                'Dark_Sanctum_01_Uname_World_00kps.mp3',
             ],
         },
         other: {
@@ -132,7 +158,7 @@ let GAME_ = {
             list: [
                 ['Start_Game_effect.mp3', 'start'],
                 ['End_Game_effect.mp3', 'end'],
-                ['New_Record_effect.mp3', 'newRecord'],
+                ['New_Record_fanfare.m4a', 'newRecord'],
             ],
         },
         load: null,
@@ -189,7 +215,7 @@ GAME_.soundTrack.load = (type, list) => {
     let a;
     // Random list or set string
     let target = (list.constructor === Array) ? list[Math.floor(Math.random() * list.length)] : list
-    // Two types: [menu, game, other]
+    // Types: [menu, game, deadlock, other]
     if (type == 'game') {
         a = [null, null, null];
         for(let i = 0; i < 3; i++) {
@@ -198,8 +224,8 @@ GAME_.soundTrack.load = (type, list) => {
             a[i].currentTime = 0;
             //
             a[i].addEventListener('ended', () => {
-                this.currentTime = 0;
-                this.play();
+                a[i].currentTime = 0;
+                a[i].play();
             }, false);
         }
     } else {
@@ -210,13 +236,25 @@ GAME_.soundTrack.load = (type, list) => {
             a.loop = true;
             // And force it in case that browser doesn't support it
             a.addEventListener('ended', () => {
-                this.currentTime = 0;
-                this.play();
+                a.currentTime = 0;
+                a.play();
             }, false);
         }        
     }
 
+    [a].flat().forEach(audio => audio.muted = GAME_.muted);
+
     return a;
+}
+
+// MUTE OR UNMUTE ALL THE SOUNDS AND REMEMBER IT
+GAME_.soundTrack.setMuted = (muted) => {
+    GAME_.muted = muted;
+    window.localStorage.setItem(MEMORY_.localStorage.muted, muted);
+
+    const { menu, game, deadlock, other } = GAME_.soundTrack;
+    [menu.current, game.current, game.next, deadlock.current, other.list.map(el => other[el[1]])]
+        .flat().forEach(audio => audio.muted = muted);
 }
 
 // PASS TO NEXT AUDIO AND LOAD NEW
@@ -226,11 +264,40 @@ GAME_.soundTrack.next = (obj) => {
     obj.next = GAME_.soundTrack.load(obj.name, obj.list);
 }
 
+// PAUSE ALL THE MUSIC, EXCEPT THE GIVEN TRACK
+GAME_.soundTrack.pauseMusic = (except = null) => {
+    [GAME_.soundTrack.menu.current, GAME_.soundTrack.game.current[0], GAME_.soundTrack.deadlock.current]
+        .forEach(track => track !== except && track.pause());
+}
+
+// PLAY THE MUSIC OF THE CURRENT SCREEN (MENU, GAME OR DEADLOCK) AND STOP THE OTHERS
+GAME_.soundTrack.unlocked = false; // Browsers block the audio until the first user gesture
+GAME_.soundTrack.playMusic = () => {
+    const track = !GAME_.status ? GAME_.soundTrack.menu.current
+        : GAME_.deadlock.active ? GAME_.soundTrack.deadlock.current
+        : GAME_.soundTrack.game.current[0];
+
+    GAME_.soundTrack.pauseMusic(track);
+    if (!document.hidden && track.paused) {
+        track.play()
+            ?.then(() => GAME_.soundTrack.unlocked = true)
+            .catch(() => {}); // Blocked by the browser, the next gesture will try again
+    }
+}
+
+// PLAY A SOUND EFFECT FROM THE BEGINNING
+GAME_.soundTrack.playEffect = (name) => {
+    const effect = GAME_.soundTrack.other[name];
+    effect.currentTime = 0;
+    effect.play()?.catch(() => {});
+}
+
 
 // PRELOAD MENU MUSIC AND BG MUSIC
 GAME_.soundTrack.menu.current = GAME_.soundTrack.load('menu', GAME_.soundTrack.menu.list);
 GAME_.soundTrack.game.current = GAME_.soundTrack.load('game', GAME_.soundTrack.game.list);
 GAME_.soundTrack.game.next = GAME_.soundTrack.load('game', GAME_.soundTrack.game.list);
+GAME_.soundTrack.deadlock.current = GAME_.soundTrack.load('deadlock', GAME_.soundTrack.deadlock.list);
 
 // PRELOAD SOUND EFFECT
 GAME_.soundTrack.other.list.forEach(el => {
@@ -238,9 +305,12 @@ GAME_.soundTrack.other.list.forEach(el => {
 });
 
 window.addEventListener('load', ()=>{
-    // PLAY MENU BG (NOT WORKING DUE PRIVILEGIES) 
-    //!TODO CHANGE IT
-    GAME_.soundTrack.menu.current.play();
+    // PLAY MENU BG. If the browser blocks it, try again with the user gestures.
+    // touchstart is not a valid gesture to unlock the audio, so use the release events
+    GAME_.soundTrack.playMusic();
+    ['pointerup', 'touchend', 'keyup'].forEach(type => window.addEventListener(type, () => {
+        if (!GAME_.soundTrack.unlocked) GAME_.soundTrack.playMusic();
+    }));
     // CHECK USER BROSWER AND OS
     // IF OS == ios AND BROWSER == safari
     if(GAME_.platform === 'ios' && navigator.userAgent.match(/(Safari)/g)){
@@ -261,16 +331,48 @@ window.addEventListener('load', ()=>{
     let eventLayer = document.querySelector('#click-event');
     // RECORD SHARE
     let recordShare = document.querySelector('#record-share');
-
     /* ==========================================
     =   FUNCTIONS
     ============================================*/
+    
+    // Shake animation, the duration is in milliseconds, the default is 1000 (1s)
+    let shakeTimer;
+    function AnimationShakeCamera(duration){
+        // Shake Camera
+        document.body.classList.add('camera-shake');
+        clearTimeout(shakeTimer); // Avoid that a previous shake stops this one
+        shakeTimer = setTimeout(() => document.body.classList.remove('camera-shake'), duration ? duration : 1000);
+    }
+
+    // DEADLOCK MODE
+    function startDeadlock(){
+        GAME_.deadlock.active = true;
+        document.body.classList.remove('deadlock-warning');
+        document.body.classList.add('deadlock');
+
+        GAME_.soundTrack.deadlock.current.currentTime = 0;
+        GAME_.soundTrack.playMusic();
+        AnimationShakeCamera(800);
+    }
+    // ALSO REMOVES THE WARNING. The music is updated by the caller when the game is over
+    function stopDeadlock(){
+        document.body.classList.remove('deadlock-warning', 'deadlock');
+        if (!GAME_.deadlock.active) return;
+
+        GAME_.deadlock.active = false;
+        GAME_.soundTrack.playMusic();
+    }
+
     function changeBackground(hslDark = false){
-        let hex = hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + 120 + (GAME_.stackBoxArr.length), GAME_.colorDesign[GAME_.designPalette][1], GAME_.colorDesign[GAME_.designPalette][2]);
+        let [h, s, l] = GAME_.colorDesign[GAME_.designPalette];
+        h += 120 + GAME_.stackBoxArr.length;
+        if (GAME_.deadlock.active) [h, s, l] = GAME_.deadlock.background;
+
+        let hex = hslToHex(h, s, l);
         GAME_.scene.background = new THREE.Color(hex);
 
         // Add a dark layer background rgba(0, 0, 0, .8)
-        if (hslDark) hex = hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + 120 + (GAME_.stackBoxArr.length), GAME_.colorDesign[GAME_.designPalette][1], 10);
+        if (hslDark) hex = hslToHex(h, s, 10);
         // Change theme-color
         document.querySelector('meta[name="theme-color"]').setAttribute("content", hex);
         document.body.style.backgroundColor = hex;
@@ -313,9 +415,17 @@ window.addEventListener('load', ()=>{
     }
     function generateBox(x, y, z, width, depth, animation = false){
 
-        let colorPath = (animation) ? (GAME_.stackBoxArr.length-1)*4 : GAME_.stackBoxArr.length*4; // IF IT IS AN OUTBOX, GENERATE THE SAME COLOR AS THE INBOX
-
-        const color = new THREE.Color(hslToHex(GAME_.colorDesign[GAME_.designPalette][0] + (colorPath), GAME_.colorDesign[GAME_.designPalette][1], GAME_.colorDesign[GAME_.designPalette][2]));
+        let color;
+        if (animation) {
+            // IF IT IS AN OUTBOX, USE THE SAME COLOR AS THE INBOX
+            color = GAME_.stackBoxArr[GAME_.stackBoxArr.length-1].material.color.clone();
+        } else {
+            const [h, s, l] = GAME_.deadlock.active ? GAME_.deadlock.layers : GAME_.colorDesign[GAME_.designPalette];
+            let colorPath = GAME_.stackBoxArr.length*4;
+            // IN DEADLOCK GO BACK AND FORTH IN A SHORT RANGE TO STAY ALWAYS RED
+            if (GAME_.deadlock.active) colorPath = Math.abs(colorPath % 60 - 30);
+            color = new THREE.Color(hslToHex(h + colorPath, s, l));
+        }
 
         const geometry = new THREE.BoxGeometry(width, GAME_.boxSize.y, depth);
         const material = new THREE.MeshLambertMaterial({ color });
@@ -452,7 +562,6 @@ window.addEventListener('load', ()=>{
     // RESET COLISION WORLD AND SCENE AND OTHER STUFFS (LIKE MY MADNESS BECAUSE THERE ARE MANY BUGS)
     function reset(){
         GAME_.designPalette = Math.floor(Math.random() * GAME_.colorDesign.length);
-
         // CAMERA
         GAME_.cameraPos.size = (window.innerWidth > 700)? 1 : 2;
         refreshCameraView();
@@ -576,7 +685,6 @@ window.addEventListener('load', ()=>{
 
         // ACTIVE GAME STATUS
         if(!GAME_.status){
-
             // FIRST TIME PLAYING THE GAME?
             if(!GAME_.active){
                 // ANIMATION FRAME 60fps
@@ -599,16 +707,7 @@ window.addEventListener('load', ()=>{
             }
 
             // PLAY TRANSITION START
-            GAME_.soundTrack.other.start.currentTime = 0;  // Move audio start to beginning
-            GAME_.soundTrack.other.start.play();
-
-
-            // STOP MENU BG MUSIC
-            GAME_.soundTrack.menu.current.currentTime = 0;  // Move audio start to beginning
-            GAME_.soundTrack.menu.current.pause();
-
-            // START GAME MUSIC
-            GAME_.soundTrack.game.current[0].play();
+            GAME_.soundTrack.playEffect('start');
 
             printPoints(GAME_.score); // = 0
 
@@ -631,6 +730,10 @@ window.addEventListener('load', ()=>{
             // ACTIVE GAME
             GAME_.status = true;
             GAME_.end = false;
+
+            // STOP MENU BG MUSIC AND START GAME MUSIC
+            GAME_.soundTrack.menu.current.currentTime = 0;  // Move audio start to beginning
+            GAME_.soundTrack.playMusic();
         }else{
             // INIT
             let newWidth, newDepth;
@@ -684,6 +787,12 @@ window.addEventListener('load', ()=>{
                     comboStrike.innerHTML = `x${GAME_.combo}`;
                     comboStrike.classList.add('open'); // VISIBLE
 
+                    // DEADLOCK
+                    if (GAME_.combo === GAME_.deadlock.comboStart)
+                        startDeadlock();
+                    else if (GAME_.combo === GAME_.deadlock.comboWarning)
+                        document.body.classList.add('deadlock-warning');
+
                     setTimeout(()=>{
                         comboStrike.classList.remove('open'); // HAS GOT CSS TRANSITION DELAY
                     }, 700);
@@ -691,6 +800,7 @@ window.addEventListener('load', ()=>{
                 }else if(GAME_.combo){
                     // REMOVE THE COMBO
                     GAME_.combo = 0; // SAD :(
+                    stopDeadlock();
                 }
 
 
@@ -737,8 +847,12 @@ window.addEventListener('load', ()=>{
 
                 // ADD NEW ONE
                 addLayer(x, z, newWidth, newDepth, direction);
-                // ADD ONE POINT
-                GAME_.score++;
+                // ADD POINTS
+                GAME_.score += GAME_.deadlock.active ? GAME_.deadlock.points : 1;
+
+                // SHAKE EVERY LAYER IN DEADLOCK (The first one has its own shake)
+                if (GAME_.deadlock.active && GAME_.combo > GAME_.deadlock.comboStart)
+                    AnimationShakeCamera(GAME_.deadlock.shake);
 
                 printPoints(GAME_.score);
 
@@ -769,6 +883,7 @@ window.addEventListener('load', ()=>{
                 document.body.classList.add('game-end')
                 
                 GAME_.status = false;
+                stopDeadlock();
 
                 // STOP GAME BG
                 GAME_.soundTrack.game.current[0].pause();
@@ -779,9 +894,7 @@ window.addEventListener('load', ()=>{
                 // CHECK BEST SCORE
                 if(GAME_.score > GAME_.bestResult){
                     // START NEW RECORD SOUND EFFECT
-                    //!TODO This is a rick roll music, don't enable it
-                    // GAME_.soundTrack.other.newRecord.currentTime = 0;
-                    // GAME_.soundTrack.other.newRecord.play();
+                    GAME_.soundTrack.playEffect('newRecord');
 
                     playConfetti(GAME_.confetti.range[0], GAME_.confetti.range[1]); // PARTY YEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH!!!!!!!!!!!!
 
@@ -806,16 +919,13 @@ window.addEventListener('load', ()=>{
                         }
                         GAME_.screenshot.enable = true;
                     }
-                } 
-                //!TODO ADD TWO TYPES OF BG AFTER END
-                // else {
+                } else {
                     // START END SOUND EFFECT
-                    GAME_.soundTrack.other.end.currentTime = 0;
-                    GAME_.soundTrack.other.end.play();
-                // }
+                    GAME_.soundTrack.playEffect('end');
+                }
 
                 // START MENU BG
-                GAME_.soundTrack.menu.current.play();
+                GAME_.soundTrack.playMusic();
                 
                 // ACTIVE ZOOMOUT
                 if (GAME_.zoomOut.service)
@@ -841,7 +951,9 @@ window.addEventListener('load', ()=>{
         if(!GAME_.end){
             // MOVE TOP LAYER
             const layer = GAME_.stackBoxArr[GAME_.stackBoxArr.length -1];
-            const speed = (layer.positive) ? 0.15 : -0.15;
+            const layersPlaced = GAME_.stackBoxArr.length - 2; // Without the base and the moving one
+            const velocity = Math.min(GAME_.speed.base + GAME_.speed.step * layersPlaced, GAME_.speed.max) * (GAME_.deadlock.active ? GAME_.deadlock.speed : 1);
+            const speed = (layer.positive) ? velocity : -velocity;
 
             // CHECK LIMIT
             if(layer.threejs.position[layer.direction] >= (GAME_.boxSize.range-5)){ // LIMIT 5
@@ -1042,9 +1154,26 @@ window.addEventListener('load', ()=>{
         resizeCanvas();
     });
 
-    // Unlock achie section
-    document.querySelector('#unlock-achie').addEventListener('click', () => document.body.classList.add('lobby'));
-    document.querySelector('#lock-achie').addEventListener('click', () => document.body.classList.remove('lobby'));
+    // Unlock achie section (Optional: the section may be disabled in index.html)
+    document.querySelector('#unlock-achie')?.addEventListener('click', () => document.body.classList.add('lobby'));
+    document.querySelector('#lock-achie')?.addEventListener('click', () => document.body.classList.remove('lobby'));
+
+    // MUTE BUTTON
+    const muteBtn = document.querySelector('#mute-btn');
+    const toggleMute = (muted) => {
+        GAME_.soundTrack.setMuted(muted);
+        muteBtn.setAttribute('aria-pressed', muted);
+    }
+    muteBtn.setAttribute('aria-pressed', GAME_.muted);
+    muteBtn.addEventListener('click', () => {
+        toggleMute(!GAME_.muted);
+        muteBtn.blur(); // Give the keyboard back to the game
+    });
+    // M key
+    window.addEventListener('keydown', e => {
+        if (e.key?.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+            toggleMute(!GAME_.muted);
+    });
 
     // SHARE RECORD
     recordShare.addEventListener(eventType, async () => {
@@ -1057,12 +1186,10 @@ window.addEventListener('load', ()=>{
 
     // USER LEAVE
     document.addEventListener("visibilitychange", e => {
-        if (GAME_.end) {
-            if (document.hidden) {
-                GAME_.soundTrack.menu.current.pause();
-            } else {
-                GAME_.soundTrack.menu.current.play();
-            }
+        if (document.hidden) {
+            GAME_.soundTrack.pauseMusic();
+        } else {
+            GAME_.soundTrack.playMusic();
         }
     }, false);
 
