@@ -1,3 +1,14 @@
+
+v1.0.0 -> 24/12/2026 -----------------------------------> TAG: v1.0.0
+    - Added deadlock mode (x20 combo)
+    - Added progressive speed
+    - Added mute button (M key)
+    - Added new record fanfare
+    - Added camera shake animation
+    - Fixed new records not being saved due to a party-js update
+    - Fixed music blocked by the browser and playing in hidden tabs
+    - Fixed load error that disabled the record share button
+
 v0.1.9 -> 05/12/2023 -----------------------------------> TAG: v0.1.9
     - Fixed funding config
     - Added secret section
