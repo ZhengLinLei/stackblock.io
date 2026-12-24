@@ -4,7 +4,8 @@ let MEMORY_ = {
     localStorage: {
         bestResult: 'bestResult',
         achievement: 'st-ach',
-        installNo: 'installDismissed'
+        installNo: 'installDismissed',
+        muted: 'muted'
     }
 }
 // GAME DETAILS
@@ -34,7 +35,14 @@ let GAME_ = {
     active: false, // ACTIVE THE GAME IN THE FIRST TIME
     score: 0,
     combo: 0,
-    speed: 0.15, // LAYER MOVEMENT PER FRAME
+    muted: window.localStorage.getItem(MEMORY_.localStorage.muted) === 'true',
+    // LAYER MOVEMENT PER FRAME: Increases with every layer until the max
+    // Keep max * deadlock.speed under 0.4, otherwise the layer can jump over the perfect position
+    speed: {
+        base: 0.15,
+        step: 0.001,
+        max: 0.21, // Reached after 60 layers
+    },
     // DEADLOCK MODE: Starts when the combo reaches comboStart and ends when the combo is lost
     deadlock: {
         active: false,
@@ -234,7 +242,19 @@ GAME_.soundTrack.load = (type, list) => {
         }        
     }
 
+    [a].flat().forEach(audio => audio.muted = GAME_.muted);
+
     return a;
+}
+
+// MUTE OR UNMUTE ALL THE SOUNDS AND REMEMBER IT
+GAME_.soundTrack.setMuted = (muted) => {
+    GAME_.muted = muted;
+    window.localStorage.setItem(MEMORY_.localStorage.muted, muted);
+
+    const { menu, game, deadlock, other } = GAME_.soundTrack;
+    [menu.current, game.current, game.next, deadlock.current, other.list.map(el => other[el[1]])]
+        .flat().forEach(audio => audio.muted = muted);
 }
 
 // PASS TO NEXT AUDIO AND LOAD NEW
@@ -931,7 +951,8 @@ window.addEventListener('load', ()=>{
         if(!GAME_.end){
             // MOVE TOP LAYER
             const layer = GAME_.stackBoxArr[GAME_.stackBoxArr.length -1];
-            const velocity = GAME_.speed * (GAME_.deadlock.active ? GAME_.deadlock.speed : 1);
+            const layersPlaced = GAME_.stackBoxArr.length - 2; // Without the base and the moving one
+            const velocity = Math.min(GAME_.speed.base + GAME_.speed.step * layersPlaced, GAME_.speed.max) * (GAME_.deadlock.active ? GAME_.deadlock.speed : 1);
             const speed = (layer.positive) ? velocity : -velocity;
 
             // CHECK LIMIT
@@ -1136,6 +1157,23 @@ window.addEventListener('load', ()=>{
     // Unlock achie section (Optional: the section may be disabled in index.html)
     document.querySelector('#unlock-achie')?.addEventListener('click', () => document.body.classList.add('lobby'));
     document.querySelector('#lock-achie')?.addEventListener('click', () => document.body.classList.remove('lobby'));
+
+    // MUTE BUTTON
+    const muteBtn = document.querySelector('#mute-btn');
+    const toggleMute = (muted) => {
+        GAME_.soundTrack.setMuted(muted);
+        muteBtn.setAttribute('aria-pressed', muted);
+    }
+    muteBtn.setAttribute('aria-pressed', GAME_.muted);
+    muteBtn.addEventListener('click', () => {
+        toggleMute(!GAME_.muted);
+        muteBtn.blur(); // Give the keyboard back to the game
+    });
+    // M key
+    window.addEventListener('keydown', e => {
+        if (e.key?.toLowerCase() === 'm' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+            toggleMute(!GAME_.muted);
+    });
 
     // SHARE RECORD
     recordShare.addEventListener(eventType, async () => {

@@ -232,6 +232,34 @@ body{
         top: 0;
         left: 0;
     }
+    #mute-btn {
+        position: fixed;
+        top: calc(10px + env(safe-area-inset-top, 0px));
+        left: calc(10px + env(safe-area-inset-left, 0px));
+        z-index: 2;
+        padding: 10px; // 44px touch area
+        border: none;
+        background: none;
+        line-height: 0;
+        cursor: pointer;
+        opacity: .7;
+        transition: opacity .3s;
+
+        &:hover, &:focus-visible{
+            opacity: 1;
+        }
+        .sound-off{
+            display: none;
+        }
+        &[aria-pressed="true"]{
+            .sound-on{
+                display: none;
+            }
+            .sound-off{
+                display: inline;
+            }
+        }
+    }
     #pwa-install {
         $image-size: 60px;
         //
