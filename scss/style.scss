@@ -25,6 +25,43 @@ body{
     &.camera-shake{
         animation: cameraShake 0.5s;
         animation-iteration-count: infinite;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+        }
+    }
+
+    // DEADLOCK MODE. Red edges, soft in the warning and strong when the mode is active
+    #game::after{
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        box-shadow: inset 0 0 120px 20px #ff1744;
+        opacity: 0;
+        transition: opacity .5s;
+    }
+    &.deadlock-warning{
+        #game::after{
+            opacity: .35;
+        }
+        #game .combo-strike{
+            color: #ff5c7a;
+        }
+    }
+    &.deadlock{
+        #game::after{
+            opacity: .75;
+        }
+        #game .combo-strike, #game .point-result{
+            color: #ff5c7a;
+        }
+        #game .deadlock-title{
+            opacity: 1;
+        }
     }
 
     #game, #lobby {
@@ -59,6 +96,18 @@ body{
             &.active{
                 top: 40px;
             }
+        }
+        .deadlock-title{
+            position: fixed;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 18px;
+            letter-spacing: 6px;
+            text-indent: 6px;
+            color: #ff5c7a;
+            transition: opacity .3s;
+            opacity: 0;
         }
         .combo-extra-point{
             position: fixed;
@@ -182,6 +231,34 @@ body{
         position: fixed;
         top: 0;
         left: 0;
+    }
+    #mute-btn {
+        position: fixed;
+        top: calc(10px + env(safe-area-inset-top, 0px));
+        left: calc(10px + env(safe-area-inset-left, 0px));
+        z-index: 2;
+        padding: 10px; // 44px touch area
+        border: none;
+        background: none;
+        line-height: 0;
+        cursor: pointer;
+        opacity: .7;
+        transition: opacity .3s;
+
+        &:hover, &:focus-visible{
+            opacity: 1;
+        }
+        .sound-off{
+            display: none;
+        }
+        &[aria-pressed="true"]{
+            .sound-on{
+                display: none;
+            }
+            .sound-off{
+                display: inline;
+            }
+        }
     }
     #pwa-install {
         $image-size: 60px;

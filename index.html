@@ -31,6 +31,7 @@
             <h1 class="point-result">0</h1>
             <h2 class="combo-extra-point">+10</h2>
             <h1 class="combo-strike">x0</h1>
+            <h2 class="deadlock-title">DEADLOCK</h2>
         </div>
         <main class="result-area">
             <header class="score-tab">
@@ -59,6 +60,15 @@
 
     <!-- Click Event Layer -->
     <section id="click-event" class="click-event"></section>
+
+    <!-- Mute button -->
+    <button id="mute-btn" class="mute-btn" type="button" aria-label="Mute" aria-pressed="false" title="Mute (M)">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/>
+            <path class="sound-on" d="M15 9a4 4 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"/>
+            <path class="sound-off" d="m16 9 6 6m0-6-6 6"/>
+        </svg>
+    </button>
 
     <!-- PWA installer -->
     <section id="pwa-install" class="pwa-install">
@@ -108,7 +118,7 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js" integrity="sha512-avLcnGxl5mqAX/wIKERdb1gFNkOLHh2W5JNCfJm5OugpEPBz7LNXJJ3BDjjwO00AxEY1MqdNjtEmiYhKC0ld7g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="https://cdn.jsdelivr.net/npm/party-js@latest/bundle/party.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/party-js@2.2.0/bundle/party.min.js" integrity="sha512-ICmeKTYkqAVowcJTn23I2Z3E4d7gnh9rjqxzyWknqmJYd3aHMdkpLgxab4Ex1vUFOwPnbF+tYVW+c5XvhobBcg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="./js/lib/png2share.min.js"></script>
     <script src="./js/script.min.js"></script>
     <script>

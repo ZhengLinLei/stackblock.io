@@ -10,7 +10,7 @@ let filesToCache = [
   "./img/ico.png",
   "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
   "https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js",
-  "https://cdn.jsdelivr.net/npm/party-js@latest/bundle/party.min.js",
+  "https://cdn.jsdelivr.net/npm/party-js@2.2.0/bundle/party.min.js",
   "./js/script.min.js",
   `./sw.js?v=${CACHE_VERSION}`,
   "./js/pwa/pwa.min.js",
